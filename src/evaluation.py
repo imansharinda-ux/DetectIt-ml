@@ -49,9 +49,9 @@ def cross_validate_model(model, X, y, folds=5):
     return table.agg(["mean", "std"]).T.rename(columns={"mean": "Mean", "std": "Std"})
 
 
-def make_sample_weights(source):
+def make_sample_weights(source, power=1.0):
     counts = source.value_counts()
-    return source.map(counts.max() / counts).astype(float).to_numpy()
+    return (source.map(counts.max() / counts).astype(float) ** power).to_numpy()
 
 
 def supports_sample_weight(model):
@@ -67,7 +67,7 @@ def fit_with_weights(model, X, y, sample_weight):
     return model.fit(X, y, sample_weight=sample_weight)
 
 
-def cross_validate_by_source(model, X, y, source, folds=5):
+def cross_validate_by_source(model, X, y, source, folds=5, train_scores=False, weight_power=1.0):
     X, y, source = X.reset_index(drop=True), y.reset_index(drop=True), source.reset_index(drop=True)
     strata = y.astype(str) + "_" + source.astype(str)
     rows = []
@@ -77,36 +77,67 @@ def cross_validate_by_source(model, X, y, source, folds=5):
             clone(model),
             X.iloc[train_idx],
             y.iloc[train_idx],
-            make_sample_weights(source.iloc[train_idx]),
+            make_sample_weights(source.iloc[train_idx], weight_power),
         )
         for name in source.unique():
             val_idx_source = val_idx[source.iloc[val_idx].to_numpy() == name]
             scores = evaluate_model(fold_model, X.iloc[val_idx_source], y.iloc[val_idx_source])
+            if train_scores:
+                train_idx_source = train_idx[source.iloc[train_idx].to_numpy() == name]
+                scores["Train F1"] = f1_score(y.iloc[train_idx_source], fold_model.predict(X.iloc[train_idx_source]))
             rows.append({"Fold": fold, "Source": name, **scores})
 
     fold_scores = pd.DataFrame(rows)
-    table = pd.DataFrame(index=list(METRICS.values()))
+    names = list(METRICS.values()) + (["Train F1"] if train_scores else [])
+    table = pd.DataFrame(index=names)
     for name in source.unique():
-        scores = fold_scores[fold_scores["Source"] == name][list(METRICS.values())]
+        scores = fold_scores[fold_scores["Source"] == name][names]
         table[f"{name} Mean"] = scores.mean()
         table[f"{name} Std"] = scores.std()
     return table
 
 
-def tune_by_source(model, param_grid, X, y, source, folds=3):
+def overfitting_scores(model, X, y, source, folds=3, weight_power=1.0):
+    scores = cross_validate_by_source(model, X, y, source, folds, train_scores=True, weight_power=weight_power)
+    row = {}
+    for name in source.unique():
+        row[f"{name} F1"] = scores.loc["F1", f"{name} Mean"]
+    for name in source.unique():
+        row[f"{name} Gap"] = scores.loc["Train F1", f"{name} Mean"] - scores.loc["F1", f"{name} Mean"]
+    row["Mean F1"] = np.mean([row[f"{name} F1"] for name in source.unique()])
+    row["Max Gap"] = max(row[f"{name} Gap"] for name in source.unique())
+    return row
+
+
+def tune_by_source(model, param_grid, X, y, source, folds=3, max_gap=None, weight_power=1.0):
     candidates = list(ParameterGrid(param_grid))
     rows = []
     for params in candidates:
-        scores = cross_validate_by_source(clone(model).set_params(**params), X, y, source, folds)
-        rows.append({name: scores.loc["F1", f"{name} Mean"] for name in source.unique()})
+        candidate = clone(model).set_params(**params)
+        if max_gap is None:
+            scores = cross_validate_by_source(candidate, X, y, source, folds, weight_power=weight_power)
+            rows.append({f"{name} F1": scores.loc["F1", f"{name} Mean"] for name in source.unique()})
+        else:
+            rows.append(overfitting_scores(candidate, X, y, source, folds, weight_power))
 
     table = pd.DataFrame(rows)
-    table.columns = [f"{name} F1" for name in table.columns]
-    table["Mean F1"] = table.mean(axis=1)
+    if max_gap is None:
+        table["Mean F1"] = table.mean(axis=1)
     settings = pd.DataFrame(candidates).astype(object).where(pd.DataFrame(candidates).notna(), "None")
-    table = pd.concat([settings, table], axis=1).sort_values("Mean F1", ascending=False)
+    table = pd.concat([settings, table], axis=1)
+    if max_gap is None:
+        table = table.sort_values("Mean F1", ascending=False)
+    else:
+        table["Allowed"] = table["Max Gap"] <= max_gap
+        table = table.sort_values(["Allowed", "Mean F1"], ascending=False)
     best_params = candidates[table.index[0]]
     return table.reset_index(drop=True), best_params
+
+
+def choose_by_gap(table, max_gap=0.05):
+    allowed = table[table["Max Gap"] <= max_gap]
+    pool = allowed if len(allowed) else table
+    return pool["Mean F1"].idxmax()
 
 
 def tune_cutoff_by_source(model, X, y, source, folds=5, cutoffs=np.arange(0.05, 0.96, 0.05)):
@@ -249,9 +280,9 @@ def plot_learning_curve(table, title, ax=None):
         plt.show()
 
 
-def learning_curve_by_source(model, X, y, source, folds=5, sizes=np.linspace(0.1, 1.0, 5), fit=None, predict=None):
+def learning_curve_by_source(model, X, y, source, folds=5, sizes=np.linspace(0.1, 1.0, 5), fit=None, predict=None, weight_power=1.0):
     X, y, source = X.reset_index(drop=True), y.reset_index(drop=True), source.reset_index(drop=True)
-    fit = fit or (lambda X_fit, y_fit, source_fit: fit_with_weights(clone(model), X_fit, y_fit, make_sample_weights(source_fit)))
+    fit = fit or (lambda X_fit, y_fit, source_fit: fit_with_weights(clone(model), X_fit, y_fit, make_sample_weights(source_fit, weight_power)))
     predict = predict or (lambda fitted, X_pred: fitted.predict(X_pred))
     strata = y.astype(str) + "_" + source.astype(str)
     rows = []
