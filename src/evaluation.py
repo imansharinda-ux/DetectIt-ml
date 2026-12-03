@@ -14,7 +14,7 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import ParameterGrid, StratifiedKFold, cross_validate, learning_curve
+from sklearn.model_selection import ParameterGrid, StratifiedKFold, cross_validate, learning_curve, train_test_split
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
@@ -212,10 +212,10 @@ def learning_curve_table(model, X, y, folds=5, sizes=np.linspace(0.1, 1.0, 5)):
     })
 
 
-def describe_fit(table, gap_limit=0.01, score_limit=0.95):
+def describe_fit(table, gap_limit=0.01, score_limit=0.95, prefix=""):
     last = table.iloc[-1]
-    gap = last["Training F1"] - last["Validation F1"]
-    if last["Validation F1"] < score_limit and gap <= gap_limit:
+    gap = last[f"{prefix}Training F1"] - last[f"{prefix}Validation F1"]
+    if last[f"{prefix}Validation F1"] < score_limit and gap <= gap_limit:
         return "Underfitting", gap
     if gap > gap_limit:
         return "Overfitting", gap
@@ -247,4 +247,51 @@ def plot_learning_curve(table, title, ax=None):
         fig.tight_layout()
         fig.savefig(save_dir / f"{to_file_name(title)}.png", dpi=300)
         plt.show()
+
+
+def learning_curve_by_source(model, X, y, source, folds=5, sizes=np.linspace(0.1, 1.0, 5), fit=None, predict=None):
+    X, y, source = X.reset_index(drop=True), y.reset_index(drop=True), source.reset_index(drop=True)
+    fit = fit or (lambda X_fit, y_fit, source_fit: fit_with_weights(clone(model), X_fit, y_fit, make_sample_weights(source_fit)))
+    predict = predict or (lambda fitted, X_pred: fitted.predict(X_pred))
+    strata = y.astype(str) + "_" + source.astype(str)
+    rows = []
+
+    for fold, (train_idx, val_idx) in enumerate(make_cv(folds).split(X, strata), start=1):
+        for size in sizes:
+            if size < 1:
+                part_idx, _ = train_test_split(train_idx, train_size=size, stratify=strata.iloc[train_idx], random_state=RANDOM_STATE)
+            else:
+                part_idx = train_idx
+            fitted = fit(X.iloc[part_idx], y.iloc[part_idx], source.iloc[part_idx])
+            row = {"Fold": fold, "Training size": len(part_idx)}
+            for name in source.unique():
+                for split, idx in [("Training", part_idx), ("Validation", val_idx)]:
+                    idx_source = idx[source.iloc[idx].to_numpy() == name]
+                    row[f"{name} {split} F1"] = f1_score(y.iloc[idx_source], predict(fitted, X.iloc[idx_source]), zero_division=0)
+            rows.append(row)
+
+    scores = pd.DataFrame(rows).drop(columns="Fold")
+    table = scores.groupby("Training size").mean()
+    spread = scores.groupby("Training size").std()
+    for column in spread.columns:
+        table[column.replace(" F1", " Std")] = spread[column]
+    return table.reset_index()
+
+
+def plot_learning_curve_by_source(table, title):
+    save_dir = RESULTS_DIR / "learning_curves"
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    names = [column.replace(" Training F1", "") for column in table.columns if column.endswith(" Training F1")]
+    fig, axes = plt.subplots(1, len(names), figsize=(6 * len(names), 4))
+    for ax, name in zip(np.atleast_1d(axes), names):
+        part = table[["Training size"]].copy()
+        for split in ["Training", "Validation"]:
+            part[f"{split} F1"] = table[f"{name} {split} F1"]
+            part[f"{split} Std"] = table[f"{name} {split} Std"]
+        plot_learning_curve(part, f"{name}", ax=ax)
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.savefig(save_dir / f"{to_file_name(title)}.png", dpi=300)
+    plt.show()
 
