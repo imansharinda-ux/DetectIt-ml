@@ -1,0 +1,48 @@
+# DetectIt Frontend
+
+React + Vite web app for DetectIt. Users paste a link and get a phishing score from 0 to 100, the reasons behind it and what to do next.
+
+## Pages
+| Route | Page |
+|---|---|
+| `/` | Scan link: paste a link, see the score, risk profile, reasons and advice |
+| `/guide` | Learn to spot scams: how to read a link and 8 simple checks |
+| `/clicked` | Clicked a scam?: step-by-step help for what to do after clicking |
+
+## Run
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open http://localhost:5173
+
+## Connect the ML API
+By default the app uses a simple demo score made in the browser, so the UI works without the API.
+
+To use the trained model, copy `.env.example` to `.env` and set the API address:
+```
+VITE_API_URL=http://localhost:8000
+```
+The app sends `POST /predict` with `{"url": "..."}` and expects:
+```json
+{ "phishing_probability": 0.97 }
+```
+If the API is not reachable, the app falls back to the demo score.
+
+## Structure
+```
+src/
+├── components/        header, footer, background model animation, link input
+│   └── scan/          score gauge, radar chart, reasons, score bars, advice, address view
+├── pages/             ScanPage, GuidePage, ClickedPage
+├── lib/               URL features, demo score and report, API client, hooks
+├── data/              guide and "clicked a scam" content
+└── styles.css
+```
+
+## Build
+```bash
+npm run build
+```
+The output is in `dist/`.

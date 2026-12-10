@@ -48,6 +48,7 @@ DetectIt-ml/
 │   ├── 11_isolation_forest.ipynb
 │   ├── 12_model_comparison.ipynb   # comparing all models in the three experiments
 │   └── model_template.ipynb        # starting point for every model notebook
+├── frontend/                       # React + Vite web app where users check a link (see frontend/README.md)
 ├── results/                        # graphs, confusion matrices and metric tables
 ├── src/
 │   ├── features.py                 # feature engineering functions
@@ -74,6 +75,16 @@ pip install -r requirements.txt
 5. Run `notebooks/03_external_dataset.ipynb` to create the training and test parts of the second dataset in `data/processed/`.
 6. Run the model notebooks `04` to `11`. Each one saves its results in `results/`.
 7. Run `notebooks/12_model_comparison.ipynb` to compare all models in the three experiments.
+
+## Web App
+The `frontend/` folder has the DetectIt web app (React + Vite). Users paste a link and get a phishing score from 0 to 100 with the reasons behind it.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Until the API is connected, the app uses a demo score made in the browser. See `frontend/README.md` to connect the trained model.
 
 ## Team
 | Name | Reg. No |
