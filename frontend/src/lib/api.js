@@ -1,12 +1,14 @@
 import { buildReport, localProbability, parseUrl } from './analyzeUrl'
 
-const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000').replace(/\/$/, '')
+const TIMEOUT_MS = 5000
 
 async function fetchProbability(url) {
   const response = await fetch(`${API_URL}/predict`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   })
   if (!response.ok) throw new Error(`API returned ${response.status}`)
   const data = await response.json()

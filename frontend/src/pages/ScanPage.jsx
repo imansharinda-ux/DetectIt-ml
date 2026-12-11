@@ -60,6 +60,9 @@ function Result({ report, onReset }) {
       <div className="result__head">
         <span>Result</span>
         <span className="result__url">{report.url}</span>
+        <span className={`result__source result__source--${report.source}`}>
+          {report.source === 'api' ? 'Score from the DetectIt model' : 'Demo score (model API not running)'}
+        </span>
       </div>
       <div className="grid-2 grid-2--wide">
         <ScoreCard report={report} revealed={revealed} onReset={onReset} />
