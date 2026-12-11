@@ -34,13 +34,27 @@ WWW_PATTERN = re.compile(r"^www\.", re.IGNORECASE)
 
 SCHEME_FEATURES = ["HasHTTPSScheme", "HasWWW"]
 
+ROOT_PATTERN = re.compile(r"^((?:[a-z][a-z0-9+.-]*://)?[^/?#]+)(?=[?#]|$)", re.IGNORECASE)
+
 
 def normalize_url(url):
     return str(url).strip().lower().rstrip("/")
 
 
+def add_root_slash(url):
+    return ROOT_PATTERN.sub(r"\1/", str(url).strip())
+
+
 def clean_url(url):
     return WWW_PATTERN.sub("", SCHEME_PATTERN.sub("", str(url).strip()))
+
+
+def parse_url(url):
+    text = url if "://" in url else f"http://{url}"
+    try:
+        return urlparse(text)
+    except ValueError:
+        return urlparse(re.sub(r"[\[\]]", "", text))
 
 
 def shannon_entropy(text):
@@ -53,7 +67,7 @@ def shannon_entropy(text):
 
 def extract_url_features(url):
     url = str(url).strip().lower()
-    parsed = urlparse(url if "://" in url else f"http://{url}")
+    parsed = parse_url(url)
     host = parsed.hostname or ""
     path = parsed.path or ""
     host_is_ip = bool(IP_PATTERN.match(host))
@@ -94,7 +108,7 @@ def has_port(parsed):
 def extract_extra_url_features(url):
     raw_url = str(url).strip()
     url = raw_url.lower()
-    parsed = urlparse(url if "://" in url else f"http://{url}")
+    parsed = parse_url(url)
     host = parsed.hostname or ""
     path = parsed.path or ""
 

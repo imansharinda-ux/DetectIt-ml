@@ -194,8 +194,8 @@ def to_file_name(text):
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 
 
-def plot_confusion_matrix(y_true, y_pred, title):
-    save_dir = RESULTS_DIR / "confusion_matrices"
+def plot_confusion_matrix(y_true, y_pred, title, folder=""):
+    save_dir = RESULTS_DIR / folder / "confusion_matrices"
     save_dir.mkdir(parents=True, exist_ok=True)
 
     fig, ax = plt.subplots(figsize=(5, 4))
@@ -214,8 +214,8 @@ def plot_confusion_matrix(y_true, y_pred, title):
     plt.show()
 
 
-def save_results(model_name, results):
-    save_dir = RESULTS_DIR / "metrics"
+def save_results(model_name, results, folder=""):
+    save_dir = RESULTS_DIR / folder / "metrics"
     save_dir.mkdir(parents=True, exist_ok=True)
 
     table = pd.DataFrame(results)
@@ -253,8 +253,8 @@ def describe_fit(table, gap_limit=0.01, score_limit=0.95, prefix=""):
     return "Good fit", gap
 
 
-def plot_learning_curve(table, title, ax=None):
-    save_dir = RESULTS_DIR / "learning_curves"
+def plot_learning_curve(table, title, ax=None, folder=""):
+    save_dir = RESULTS_DIR / folder / "learning_curves"
     save_dir.mkdir(parents=True, exist_ok=True)
 
     own_figure = ax is None
@@ -309,8 +309,8 @@ def learning_curve_by_source(model, X, y, source, folds=5, sizes=np.linspace(0.1
     return table.reset_index()
 
 
-def plot_learning_curve_by_source(table, title):
-    save_dir = RESULTS_DIR / "learning_curves"
+def plot_learning_curve_by_source(table, title, folder=""):
+    save_dir = RESULTS_DIR / folder / "learning_curves"
     save_dir.mkdir(parents=True, exist_ok=True)
 
     names = [column.replace(" Training F1", "") for column in table.columns if column.endswith(" Training F1")]
