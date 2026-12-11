@@ -45,6 +45,14 @@ def add_root_slash(url):
     return ROOT_PATTERN.sub(r"\1/", str(url).strip())
 
 
+def remove_query(url):
+    return re.split(r"[?#]", str(url).strip(), maxsplit=1)[0]
+
+
+def standardise_url(url):
+    return add_root_slash(remove_query(url))
+
+
 def clean_url(url):
     return WWW_PATTERN.sub("", SCHEME_PATTERN.sub("", str(url).strip()))
 
