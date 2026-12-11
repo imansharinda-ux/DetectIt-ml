@@ -1,0 +1,77 @@
+{
+  "model": "XGBoost",
+  "version": "Version 2",
+  "trained_on": "PhreshPhish (60,000 URLs, July 2024 - December 2025)",
+  "features": [
+    "FullURLLength",
+    "HostLength",
+    "PathLength",
+    "QueryLength",
+    "PathDepth",
+    "NoOfDotsInURL",
+    "NoOfHyphensInURL",
+    "NoOfSlashesInURL",
+    "NoOfDigitsInHost",
+    "HostSubdomainCount",
+    "SuspiciousWordCount",
+    "URLEntropy",
+    "HostEntropy",
+    "HasAtSymbol",
+    "HasHTTPSScheme",
+    "HostIsIP",
+    "HostHasHyphen",
+    "HasDoubleSlashInPath",
+    "TLDLength",
+    "IsSuspiciousTLD",
+    "IsCommonTLD",
+    "NoOfDigitsInURL",
+    "DigitRatioInURL",
+    "LetterRatioInURL",
+    "SpecialCharRatioInURL",
+    "NoOfUppercaseInURL",
+    "NoOfQueryParams",
+    "NoOfPercentInURL",
+    "NoOfUnderscoreInURL",
+    "HasPort",
+    "HasWWW",
+    "HostTokenCount",
+    "LongestHostToken",
+    "LongestPathToken",
+    "HasFileExtension",
+    "IsShortener",
+    "BrandOutsideDomain",
+    "HasPunycode",
+    "HostVowelRatio",
+    "MaxConsecutiveDigits"
+  ],
+  "cutoff": 0.5,
+  "settings": {
+    "learning_rate": 0.05,
+    "max_depth": 6,
+    "min_child_weight": 1,
+    "n_estimators": 200
+  },
+  "test_results": {
+    "PhreshPhish test set": {
+      "Accuracy": 0.9177,
+      "Precision": 0.946,
+      "Recall": 0.8915,
+      "F1": 0.9179,
+      "ROC-AUC": 0.9734
+    },
+    "PhiUSIIL (never seen)": {
+      "Accuracy": 0.936,
+      "Precision": 0.9534,
+      "Recall": 0.8927,
+      "F1": 0.9221,
+      "ROC-AUC": 0.9708
+    },
+    "Kaggle (never seen)": {
+      "Accuracy": 0.7488,
+      "Precision": 0.7207,
+      "Recall": 0.8053,
+      "F1": 0.7606,
+      "ROC-AUC": 0.8311
+    }
+  }
+}
