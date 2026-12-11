@@ -129,7 +129,7 @@ function clamp(v) {
   return Math.max(0, Math.min(100, Math.round(v)))
 }
 
-export function buildReport(raw, probability) {
+export function buildReport(raw, probability, knownSite = null) {
   const parsed = parseUrl(raw)
   if (!parsed) return null
   const f = parsed.features
@@ -141,7 +141,7 @@ export function buildReport(raw, probability) {
   const good = goodSigns(f)
   const risky = score >= 30
 
-  const why = (risky ? flags.map((k) => SHORT_REASONS[k](f)) : good).slice(0, 3).map((text) => ({
+  let why = (risky ? flags.map((k) => SHORT_REASONS[k](f)) : good).slice(0, 3).map((text) => ({
     text,
     good: !risky,
   }))
@@ -149,13 +149,27 @@ export function buildReport(raw, probability) {
     if (!risky || why.length >= 3) break
     why.push({ text, good: true })
   }
+  if (knownSite) {
+    why = [
+      { text: `Real ${knownSite.name} website (${knownSite.domain})`, good: true },
+      ...(knownSite.shared_content
+        ? [{ text: `Anyone can share files or pages on ${knownSite.name}`, good: false }]
+        : []),
+      ...good.slice(0, knownSite.shared_content ? 1 : 2).map((text) => ({ text, good: true })),
+    ]
+  }
 
   const reasonNames = flags.slice(0, 3).map((k) => SHORT_REASONS[k](f).toLowerCase())
-  const summary = phishing
+  const knownSummary = knownSite
+    ? knownSite.shared_content
+      ? `This link goes to the real ${knownSite.name} website. But people can share their own files and pages on ${knownSite.name}, so what you open could still be a scam.`
+      : `This link goes to the real ${knownSite.name} website (${knownSite.domain}), a well-known site.`
+    : null
+  const summary = knownSummary ?? (phishing
     ? `This link looks like a phishing site. We found that it ${reasonNames.join(', ')}.`
     : flags.length
       ? 'This link looks real. A few small warning signs were found, but not enough to call it phishing.'
-      : 'We found no warning signs in this address.'
+      : 'We found no warning signs in this address.')
 
   const weights = riskWeights(f, parsed.query).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
   const maxWeight = Math.max(2.5, ...weights.map(([, w]) => Math.abs(w)))
@@ -184,7 +198,12 @@ export function buildReport(raw, probability) {
   if (parsed.path) parts.push({ text: parsed.path, risky: pathRisky })
   if (parsed.query) parts.push({ text: `?${parsed.query}`, risky: queryRisky })
 
-  const todo = phishing
+  const sharedTodo = [
+    `The website is the real ${knownSite?.name}, but the file or page you open may have been made by anyone.`,
+    'Never type your password, OTP or card number into a form or page that was shared with you.',
+    'If the page asks you to log in again or to pay, close it and open the website yourself.',
+  ]
+  const todo = knownSite?.shared_content ? sharedTodo : phishing
     ? [
         'Do not open this link, and do not type any password, OTP or card number on it.',
         'If you already entered details, change that password now and call your bank.',
@@ -198,6 +217,7 @@ export function buildReport(raw, probability) {
 
   return {
     url: raw,
+    knownSite,
     score,
     level,
     color,

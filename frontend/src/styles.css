@@ -1098,6 +1098,51 @@ input:focus {
   line-height: 1.3;
 }
 
+.known-note {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  padding: 22px 28px;
+  border-color: rgba(77, 178, 255, 0.45);
+}
+
+.known-note--shared {
+  border-color: rgba(232, 197, 71, 0.55);
+}
+
+.known-note__icon {
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: #000;
+  background: var(--blue-light);
+}
+
+.known-note--shared .known-note__icon {
+  background: var(--yellow);
+}
+
+.known-note__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.known-note__title {
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+.known-note__body p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
 .why-card {
   padding: 26px 28px;
   display: flex;

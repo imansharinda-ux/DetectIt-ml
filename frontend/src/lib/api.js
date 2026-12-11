@@ -14,7 +14,7 @@ async function fetchProbability(url) {
   const data = await response.json()
   const probability = Number(data.phishing_probability)
   if (!Number.isFinite(probability)) throw new Error('API response has no phishing_probability')
-  return probability
+  return { probability, knownSite: data.known_site ?? null }
 }
 
 export function isValidUrl(url) {
@@ -25,14 +25,15 @@ export async function checkUrl(url) {
   const parsed = parseUrl(url)
   if (!parsed) throw new Error('Not a valid link')
   let probability = localProbability(parsed)
+  let knownSite = null
   let source = 'demo'
   if (API_URL) {
     try {
-      probability = await fetchProbability(url)
+      ;({ probability, knownSite } = await fetchProbability(url))
       source = 'api'
     } catch (error) {
       console.warn('DetectIt API not reachable, using demo scoring instead.', error)
     }
   }
-  return { ...buildReport(url, probability), source }
+  return { ...buildReport(url, probability, knownSite), source }
 }
