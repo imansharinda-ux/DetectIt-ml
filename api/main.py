@@ -9,13 +9,15 @@ from pydantic import BaseModel, Field
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from src.predict import PhishingDetector
 
-ALLOWED_ORIGINS = os.getenv("DETECTIT_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+ALLOWED_ORIGINS = [origin for origin in os.getenv("DETECTIT_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
+LOCAL_ORIGINS = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
 
 detector = PhishingDetector()
 app = FastAPI(title="DetectIt API", version="2.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in ALLOWED_ORIGINS if origin.strip()],
+    allow_origins=[origin.strip() for origin in ALLOWED_ORIGINS],
+    allow_origin_regex=LOCAL_ORIGINS,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
