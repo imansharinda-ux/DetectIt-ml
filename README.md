@@ -14,7 +14,7 @@ In **Version 1**, we use three experiments:
 | Experiment | Result | Finding |
 |---|---|---|
 | 1 | 99.9–100% on PhiUSIIL (7 supervised models) | Scores are too good to be true |
-| 2 | 99.7–99.8% on PhiUSIIL, but only 49.5–52.5% on Kaggle | **Dataset bias:** every PhiUSIIL legitimate URL is an `https://www.` home page |
+| 2 | 99.7–99.8% on PhiUSIIL, but only 49.5–52.5% on Kaggle | **Dataset bias:** every PhiUSIIL legitimate URL is an `https://www.` home page. The learning curves show no overfitting, and more PhiUSIIL data does not help on Kaggle |
 | 3 | Best: XGBoost, 99.3% on PhiUSIIL and 89.0% on Kaggle | **Overfitting** on the small Kaggle part (learning curve gap 0.12–0.17 for the tree models and KNN) |
 
 So we need a bigger and more varied dataset, which we test in Version 2.
