@@ -48,6 +48,12 @@ DetectIt checks a web link and tells you if it is a **phishing** site or a **leg
 <td align="center"><code>paypal-account-verify.xyz/login/update</code> → <b>99 · Phishing</b></td>
 <td align="center"><code>www.bbc.com/news</code> → <b>1 · Legitimate</b></td>
 </tr>
+<tr>
+<td colspan="2"><img src="docs/images/colab.png" alt="Known website with shared content"/></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><b>Known website where anyone can share content</b> (Google Colab, Docs, Drive, Figma, …): shown as legitimate, with a warning that the shared page can still be a scam</td>
+</tr>
 </table>
 
 > [!NOTE]
@@ -59,17 +65,18 @@ DetectIt checks a web link and tells you if it is a **phishing** site or a **leg
 
 <img src="docs/images/results.svg" alt="Final model results" width="100%"/>
 
-The final model is **XGBoost** (`max_depth=6`, `learning_rate=0.05`, `n_estimators=200`), trained on **60,000 PhreshPhish URLs** with **40 URL features**. It was tested on three test sets, and two of them come from datasets it **never saw** during training.
+The final model is **XGBoost** (`max_depth=3`, `learning_rate=0.1`, `n_estimators=400`), trained on **60,000 PhreshPhish URLs** with **40 URL features**. It was tested on three test sets, and two of them come from datasets it **never saw** during training.
 
 | Test set | Accuracy | F1 | False alarms | Phishing caught |
 |---|:---:|:---:|:---:|:---:|
-| 🔵 PhreshPhish test set (newer URLs) | **91.77%** | 0.918 | 5.4% | 89.1% |
-| 🔵 PhiUSIIL (never seen) | **93.60%** | 0.922 | 3.2% | 89.3% |
-| 🟡 Kaggle (never seen) | **74.88%** | 0.761 | 30.7% | 80.5% |
+| 🔵 PhreshPhish test set (newer URLs) | **90.27%** | 0.903 | 6.6% | 87.3% |
+| 🔵 PhiUSIIL (never seen) | **93.94%** | 0.927 | 3.2% | 90.0% |
+| 🟡 Kaggle (never seen) | **74.29%** | 0.754 | 30.9% | 79.5% |
 
 - **No overfitting:** every Version 2 model has a learning-curve gap below 0.01.
 - **Kaggle false alarms:** most of them are old legitimate URLs from 2020 that do not use HTTPS. Today almost every real website uses HTTPS.
 - **We tried 18 changes** to fit real-world URLs better (tree depth, more data, cut-off, removing features, adding home pages). None was clearly better, so the final model keeps its tuned settings.
+- **Known websites:** the model only reads the URL, so it does not know which websites are famous. After the model, the app checks a list of about 120 well-known websites (`src/known_sites.py`). A real Google, YouTube or GitHub link is shown as legitimate, and on websites where anyone can share content (Docs, Drive, Forms, Colab, Figma, social media), the app warns that the shared page can still be a scam.
 
 ---
 
@@ -115,9 +122,9 @@ Open **http://localhost:5173** and paste a link. The result says **"Score from t
 | Endpoint | Input | Output |
 |---|---|---|
 | `GET /health` | – | `{"status": "ok", "model": "XGBoost (Version 2)"}` |
-| `POST /predict` | `{"url": "..."}` | `{"url", "phishing_probability", "is_phishing", "model"}` |
+| `POST /predict` | `{"url": "..."}` | `{"url", "phishing_probability", "model_probability", "is_phishing", "known_site", "model"}` |
 
-Before the model sees a URL, `src/predict.py` adds `https://` if it is missing, makes the scheme and website name lower-case, and adds the missing `/` after the website name, the same as in training.
+Before the model sees a URL, `src/predict.py` adds `https://` if it is missing, makes the scheme and website name lower-case, removes the query part (after `?` or `#`) and adds the missing `/` after the website name, the same as in training. Then it checks the known-websites list. `phishing_probability` is the final score, `model_probability` is the score from the model alone, and `known_site` says if the website is on the list.
 
 </details>
 
@@ -156,19 +163,22 @@ So we needed a **bigger and more varied dataset**.
 
 - **Training:** PhreshPhish only (2024–2025, legitimate URLs from real browsing).
 - **Testing:** the PhreshPhish test split, and PhiUSIIL and Kaggle as datasets the models **never see**.
-- **Fix found on the way:** every PhiUSIIL legitimate URL was saved without the `/` after the website name, but no PhreshPhish legitimate URL was. We add the missing `/` before creating the features (`add_root_slash`).
+- **Two fixes found on the way:** the datasets saved their URLs in different ways, and the models learned these differences instead of phishing:
+  - Every PhiUSIIL legitimate URL was saved without the `/` after the website name, but no PhreshPhish legitimate URL was. We add the missing `/`.
+  - Almost no PhreshPhish legitimate URL has a query part (`?v=...`), so a YouTube video link was called phishing. We remove the part after `?` or `#`.
+  - `standardise_url()` in `src/features.py` does both, for training and in the app.
 - **Tuning rule:** only settings with a learning-curve gap of 0.01 or less are allowed.
 
 | Model | PhreshPhish test | PhiUSIIL (never seen) | Kaggle (never seen) |
 |---|:---:|:---:|:---:|
-| **XGBoost** ⭐ | **91.77%** | **93.60%** | **74.88%** |
-| Random Forest | 90.03% | 93.32% | 72.17% |
-| KNN | 90.39% | 91.63% | 72.67% |
-| Decision Tree | 87.10% | 89.28% | 72.21% |
-| Logistic Regression | 91.19% | 91.80% | 71.58% |
-| SVM | 91.14% | 91.75% | 71.09% |
-| Naive Bayes | 85.44% | 91.88% | 67.39% |
-| Isolation Forest | 82.60% | 85.92% | 64.95% |
+| **XGBoost** ⭐ | **90.27%** | **93.94%** | **74.29%** |
+| Random Forest | 88.62% | 92.76% | 71.18% |
+| Logistic Regression | 89.99% | 91.44% | 70.23% |
+| Decision Tree | 86.44% | 88.93% | 70.14% |
+| KNN | 88.39% | 91.15% | 69.87% |
+| SVM | 89.94% | 91.19% | 69.19% |
+| Isolation Forest | 79.74% | 85.80% | 64.46% |
+| Naive Bayes | 84.55% | 91.92% | 62.52% |
 
 ### Datasets
 
@@ -206,9 +216,10 @@ DetectIt-ml/
 ├── results/                    graphs, confusion matrices, learning curves, metrics
 │   └── version2/               Version 2 results
 ├── src/
-│   ├── features.py             the 40 URL features and the "/" fix
+│   ├── features.py             the 40 URL features and standardise_url()
 │   ├── data.py                 loading the data for each experiment
 │   ├── evaluation.py           metrics, tuning, learning curves, plots
+│   ├── known_sites.py          list of well-known websites
 │   └── predict.py              loading the final model and scoring a URL
 ├── docs/images/                README pictures
 └── requirements.txt
