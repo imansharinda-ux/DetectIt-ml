@@ -25,10 +25,18 @@ class UrlRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
 
 
+class KnownSite(BaseModel):
+    domain: str
+    name: str
+    shared_content: bool
+
+
 class Prediction(BaseModel):
     url: str
     phishing_probability: float
+    model_probability: float
     is_phishing: bool
+    known_site: KnownSite | None
     model: str
 
 

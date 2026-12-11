@@ -5,11 +5,15 @@ from pathlib import Path
 import pandas as pd
 from xgboost import XGBClassifier
 
-from src.features import add_root_slash, build_all_url_features
+from src.features import build_all_url_features, standardise_url
+from src.known_sites import find_known_site
 
 MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
 MODEL_PATH = MODEL_DIR / "detectit_xgboost.json"
 INFO_PATH = MODEL_DIR / "model_info.json"
+
+KNOWN_SITE_LIMIT = 0.05
+SHARED_CONTENT_LIMIT = 0.2
 
 URL_PARTS = re.compile(r"^([a-z][a-z0-9+.-]*://)?([^/?#]*)(.*)$", re.IGNORECASE | re.DOTALL)
 
@@ -17,7 +21,7 @@ URL_PARTS = re.compile(r"^([a-z][a-z0-9+.-]*://)?([^/?#]*)(.*)$", re.IGNORECASE 
 def prepare_url(url):
     scheme, website, rest = URL_PARTS.match(str(url).strip()).groups()
     scheme = (scheme or "https://").lower()
-    return add_root_slash(f"{scheme}{website.lower()}{rest}")
+    return standardise_url(f"{scheme}{website.lower()}{rest}")
 
 
 class PhishingDetector:
@@ -36,9 +40,16 @@ class PhishingDetector:
         return self.model.predict_proba(self.make_features(urls))[:, 1]
 
     def predict(self, url):
-        probability = float(self.predict_proba([url])[0])
+        model_probability = float(self.predict_proba([url])[0])
+        known_site = find_known_site(prepare_url(url))
+        probability = model_probability
+        if known_site:
+            limit = SHARED_CONTENT_LIMIT if known_site["shared_content"] else KNOWN_SITE_LIMIT
+            probability = min(model_probability, limit)
         return {
             "url": url,
             "phishing_probability": probability,
+            "model_probability": model_probability,
             "is_phishing": probability >= self.cutoff,
+            "known_site": known_site,
         }

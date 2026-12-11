@@ -24,8 +24,10 @@ uvicorn api.main:app --port 8000
 ```
 The app sends `POST /predict` with `{"url": "..."}` and uses `phishing_probability` from the answer:
 ```json
-{ "url": "...", "phishing_probability": 0.97, "is_phishing": true, "model": "XGBoost (Version 2)" }
+{ "url": "...", "phishing_probability": 0.97, "model_probability": 0.97, "is_phishing": true, "known_site": null, "model": "XGBoost (Version 2)" }
 ```
+If `known_site` is set (for example `{"domain": "google.com", "name": "Google", "shared_content": true}`), the result shows a note that the link goes to a well-known website, and a warning when anyone can share content on that website.
+
 If the API is not reachable (or does not answer in 5 seconds), the app uses a simple demo score made in the browser, and the result says "Demo score".
 
 To use another API address, copy `.env.example` to `.env` and change `VITE_API_URL`. Set it to an empty value to always use the demo score.
