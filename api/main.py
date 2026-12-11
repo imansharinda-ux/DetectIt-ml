@@ -1,0 +1,46 @@
+import os
+import sys
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from src.predict import PhishingDetector
+
+ALLOWED_ORIGINS = os.getenv("DETECTIT_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+
+detector = PhishingDetector()
+app = FastAPI(title="DetectIt API", version="2.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in ALLOWED_ORIGINS if origin.strip()],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+
+
+class UrlRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class Prediction(BaseModel):
+    url: str
+    phishing_probability: float
+    is_phishing: bool
+    model: str
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "model": f"{detector.info['model']} ({detector.info['version']})"}
+
+
+@app.post("/predict", response_model=Prediction)
+def predict(request: UrlRequest):
+    url = request.url.strip()
+    if not url:
+        raise HTTPException(status_code=422, detail="The URL is empty")
+    result = detector.predict(url)
+    return {**result, "model": f"{detector.info['model']} ({detector.info['version']})"}

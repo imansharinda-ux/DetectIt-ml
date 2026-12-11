@@ -65,14 +65,19 @@ DetectIt-ml/
 │   │   ├── 01_phreshphish_dataset.ipynb        # preparing PhreshPhish
 │   │   ├── 02_xgboost.ipynb ... 09_isolation_forest.ipynb   # one notebook for each model
 │   │   ├── 10_model_comparison.ipynb           # comparing all models and Version 1 vs Version 2
-│   │   └── 11_improving_real_world_fit.ipynb   # trying changes to fit real-world URLs better
+│   │   ├── 11_improving_real_world_fit.ipynb   # trying changes to fit real-world URLs better
+│   │   └── 12_final_model.ipynb                # training and saving the final model
 │   └── model_template.ipynb        # starting point for every model notebook
+├── api/
+│   └── main.py                     # FastAPI server for the final model (POST /predict)
+├── models/                         # final model (detectit_xgboost.json) and model_info.json
 ├── frontend/                       # React + Vite web app where users check a link (see frontend/README.md)
 ├── results/                        # graphs, confusion matrices and metric tables (Version 2 in results/version2/)
 ├── src/
 │   ├── features.py                 # feature engineering functions
 │   ├── data.py                     # loading the processed data for the experiments
-│   └── evaluation.py               # shared metrics, cross-validation, sample weights, plots and result saving
+│   ├── evaluation.py               # shared metrics, cross-validation, sample weights, plots and result saving
+│   └── predict.py                  # loading the final model and scoring a URL
 ├── requirements.txt
 └── README.md
 ```
@@ -94,17 +99,27 @@ pip install -r requirements.txt
 5. Run `notebooks/03_external_dataset.ipynb` to create the training and test parts of the second dataset in `data/processed/`.
 6. Run the model notebooks `04` to `11`. Each one saves its results in `results/`.
 7. Run `notebooks/12_model_comparison.ipynb` to compare all models in the three experiments.
-8. For Version 2, download `phreshphish_urls.csv` (the `url`, `label`, `date` and split columns of [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish)) into `data/`, then run the notebooks in `notebooks/version2/` in order (`01` to `11`).
+8. For Version 2, download `phreshphish_urls.csv` (the `url`, `label`, `date` and split columns of [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish)) into `data/`, then run the notebooks in `notebooks/version2/` in order (`01` to `12`).
 
 ## Web App
-The `frontend/` folder has the DetectIt web app (React + Vite). Users paste a link and get a phishing score from 0 to 100 with the reasons behind it.
+The final model (XGBoost, Version 2) is saved in `models/` by `notebooks/version2/12_final_model.ipynb`. The `api/` folder serves it, and the `frontend/` web app (React + Vite) shows the result: users paste a link and get a phishing score from 0 to 100 with the reasons behind it.
 
+1. Start the API (from the project folder, with the virtual environment active):
+```bash
+uvicorn api.main:app --port 8000
+```
+2. In a second terminal, start the web app:
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Until the API is connected, the app uses a demo score made in the browser. See `frontend/README.md` to connect the trained model.
+3. Open http://localhost:5173 and check a link. The result shows "Score from the DetectIt model" when the API is used, or "Demo score" if the API is not running.
+
+| API endpoint | Input | Output |
+|---|---|---|
+| `GET /health` | – | `{"status": "ok", "model": "XGBoost (Version 2)"}` |
+| `POST /predict` | `{"url": "..."}` | `{"url", "phishing_probability", "is_phishing", "model"}` |
 
 ## Team
 | Name | Reg. No |

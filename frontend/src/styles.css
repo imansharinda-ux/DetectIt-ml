@@ -940,6 +940,17 @@ input:focus {
   word-break: break-all;
 }
 
+.result__source {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--card-border);
+  color: var(--blue-light);
+}
+
+.result__source--demo {
+  color: var(--yellow);
+}
+
 .score-card {
   padding: 32px;
   position: relative;
