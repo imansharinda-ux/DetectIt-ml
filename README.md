@@ -2,7 +2,9 @@
 
 **Intelligent Web Threat Detection Using Machine Learning**
 
-DetectIt detects phishing URLs using machine learning. In Version 1, we compare 8 algorithms in three experiments:
+DetectIt detects phishing URLs using machine learning. We compare 8 algorithms in two versions.
+
+In **Version 1**, we use three experiments:
 
 - **Experiment 1:** train and test on the PhiUSIIL Phishing URL Dataset with all 69 features (URL and web page features).
 - **Experiment 2:** train on PhiUSIIL with the 40 features that can be created from a URL, and test on a second dataset (Kaggle) that the model has never seen.
@@ -17,11 +19,23 @@ DetectIt detects phishing URLs using machine learning. In Version 1, we compare 
 
 So we need a bigger and more varied dataset, which we test in Version 2.
 
+In **Version 2**, we train every model on the [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish) dataset only (60,000 URLs, 2024–2025) with the 40 URL features. We test on the PhreshPhish test split and on the PhiUSIIL and Kaggle test sets, which the models **never see** during training. Tuning only allows settings with a learning-curve gap of 0.01 or less, so no model overfits.
+
+### Version 2 Results (XGBoost, the best model)
+| Test set | Accuracy | False alarms | Phishing caught |
+|---|---|---|---|
+| PhreshPhish test set (newer URLs) | 91.77% | 5.4% | 89.1% |
+| PhiUSIIL (never seen) | 93.60% | 3.2% | 89.3% |
+| Kaggle (never seen) | 74.88% (Version 1 Exp 2: 49.57%) | 30.7% | 80.5% |
+
+We also tried 18 changes to make XGBoost fit real-world URLs better (tree depth, more data, cut-off, removing the HTTPS or `www` feature, adding legitimate home pages), chosen on separate check sets. None was clearly better, so the final model keeps its settings. Most remaining false alarms are old legitimate Kaggle URLs (2020) without HTTPS.
+
 ## Datasets
 | Dataset | Use | Size |
 |---|---|---|
 | [PhiUSIIL Phishing URL Dataset](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) (Prasad & Chandra, 2024) | Experiments 1–3: training (80%) and testing (20%) | 235,795 URLs, 54 features |
 | [Web Page Phishing Detection Dataset](https://www.kaggle.com/datasets/shashwatwork/web-page-phishing-detection-dataset) (Hannousse & Yahiouche, 2021) | Experiment 2: testing only. Experiment 3: training (80%) and testing (20%) | 11,430 URLs, 87 features |
+| [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish) (Dalton et al., 2025) | Version 2: training (60,000 URLs) and testing (15,000 newer URLs) | 666,315 URLs |
 
 ## Algorithms
 | Type | Algorithms |
@@ -47,9 +61,14 @@ DetectIt-ml/
 │   ├── 10_naive_bayes.ipynb
 │   ├── 11_isolation_forest.ipynb
 │   ├── 12_model_comparison.ipynb   # comparing all models in the three experiments
+│   ├── version2/
+│   │   ├── 01_phreshphish_dataset.ipynb        # preparing PhreshPhish
+│   │   ├── 02_xgboost.ipynb ... 09_isolation_forest.ipynb   # one notebook for each model
+│   │   ├── 10_model_comparison.ipynb           # comparing all models and Version 1 vs Version 2
+│   │   └── 11_improving_real_world_fit.ipynb   # trying changes to fit real-world URLs better
 │   └── model_template.ipynb        # starting point for every model notebook
 ├── frontend/                       # React + Vite web app where users check a link (see frontend/README.md)
-├── results/                        # graphs, confusion matrices and metric tables
+├── results/                        # graphs, confusion matrices and metric tables (Version 2 in results/version2/)
 ├── src/
 │   ├── features.py                 # feature engineering functions
 │   ├── data.py                     # loading the processed data for the experiments
@@ -75,6 +94,7 @@ pip install -r requirements.txt
 5. Run `notebooks/03_external_dataset.ipynb` to create the training and test parts of the second dataset in `data/processed/`.
 6. Run the model notebooks `04` to `11`. Each one saves its results in `results/`.
 7. Run `notebooks/12_model_comparison.ipynb` to compare all models in the three experiments.
+8. For Version 2, download `phreshphish_urls.csv` (the `url`, `label`, `date` and split columns of [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish)) into `data/`, then run the notebooks in `notebooks/version2/` in order (`01` to `11`).
 
 ## Web App
 The `frontend/` folder has the DetectIt web app (React + Vite). Users paste a link and get a phishing score from 0 to 100 with the reasons behind it.
