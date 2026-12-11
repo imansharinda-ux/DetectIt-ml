@@ -18,17 +18,17 @@ npm run dev
 Open http://localhost:5173
 
 ## Connect the ML API
-By default the app uses a simple demo score made in the browser, so the UI works without the API.
-
-To use the trained model, copy `.env.example` to `.env` and set the API address:
+The app sends each link to the DetectIt API at `http://localhost:8000`. Start the API first, from the project folder:
+```bash
+uvicorn api.main:app --port 8000
 ```
-VITE_API_URL=http://localhost:8000
-```
-The app sends `POST /predict` with `{"url": "..."}` and expects:
+The app sends `POST /predict` with `{"url": "..."}` and uses `phishing_probability` from the answer:
 ```json
-{ "phishing_probability": 0.97 }
+{ "url": "...", "phishing_probability": 0.97, "is_phishing": true, "model": "XGBoost (Version 2)" }
 ```
-If the API is not reachable, the app falls back to the demo score.
+If the API is not reachable (or does not answer in 5 seconds), the app uses a simple demo score made in the browser, and the result says "Demo score".
+
+To use another API address, copy `.env.example` to `.env` and change `VITE_API_URL`. Set it to an empty value to always use the demo score.
 
 ## Structure
 ```
