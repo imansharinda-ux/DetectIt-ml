@@ -29,7 +29,7 @@ EC5203 Machine Learning Mini Project · Department of Electrical and Information
 
 ## 🔵 What It Does
 
-DetectIt checks a web link and tells you if it is a **phishing** site or a **legitimate** one. You paste a link and get a phishing score from 0 to 100, the reasons behind it and what to do next. The link is **never opened**: the model only looks at the text of the URL.
+DetectIt checks a web link and tells you if it is a **phishing** site or a **legitimate** one. You paste a link and get a phishing score from 0 to 100, the reasons behind it and what to do next. The page is **never opened**: a machine learning model reads the text of the URL, and then the app checks the website against lists of known, popular and look-alike websites and does a few live checks (website age, HTTPS certificate, phishing blocklist), like website checkers such as ScamAdviser.
 
 <table>
 <tr>
@@ -49,10 +49,18 @@ DetectIt checks a web link and tells you if it is a **phishing** site or a **leg
 <td align="center"><code>www.bbc.com/news</code> → <b>1 · Legitimate</b></td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/images/lookalike.png" alt="Look-alike website"/></td>
+<td width="50%"><img src="docs/images/popular.png" alt="Popular website"/></td>
+</tr>
+<tr>
+<td align="center"><b>Look-alike website</b>: <code>roblox.com.ml</code> copies the name of <code>roblox.com</code> → <b>90 · Phishing</b></td>
+<td align="center"><b>Popular website</b>: <code>imdb.com</code> is number 273 in the Tranco list → <b>0 · Legitimate</b></td>
+</tr>
+<tr>
 <td colspan="2"><img src="docs/images/colab.png" alt="Known website with shared content"/></td>
 </tr>
 <tr>
-<td colspan="2" align="center"><b>Known website where anyone can share content</b> (Google Colab, Docs, Drive, Figma, …): shown as legitimate, with a warning that the shared page can still be a scam</td>
+<td colspan="2" align="center"><b>Known website where anyone can share content</b> (Google Colab, Docs, Drive, Figma, Postman, …): shown as legitimate, with a warning that the shared page can still be a scam</td>
 </tr>
 </table>
 
@@ -65,18 +73,45 @@ DetectIt checks a web link and tells you if it is a **phishing** site or a **leg
 
 <img src="docs/images/results.svg" alt="Final model results" width="100%"/>
 
-The final model is **XGBoost** (`max_depth=3`, `learning_rate=0.1`, `n_estimators=400`), trained on **60,000 PhreshPhish URLs** with **40 URL features**. It was tested on three test sets, and two of them come from datasets it **never saw** during training.
+The final model is **XGBoost** (`max_depth=4`, `learning_rate=0.05`, `n_estimators=400`), trained on **60,000 PhreshPhish URLs** with **41 URL features**. It was tested on three test sets, and two of them come from datasets it **never saw** during training. We also tested it on **163,224 brand-new phishing URLs from 2026** (OpenPhish), found a whole year after the training data ends.
 
 | Test set | Accuracy | F1 | False alarms | Phishing caught |
 |---|:---:|:---:|:---:|:---:|
-| 🔵 PhreshPhish test set (newer URLs) | **90.27%** | 0.903 | 6.6% | 87.3% |
-| 🔵 PhiUSIIL (never seen) | **93.94%** | 0.927 | 3.2% | 90.0% |
-| 🟡 Kaggle (never seen) | **74.29%** | 0.754 | 30.9% | 79.5% |
+| 🔵 PhreshPhish test set (newer URLs) | **90.98%** | 0.909 | 4.6% | 86.8% |
+| 🔵 PhiUSIIL (never seen) | **93.48%** | 0.920 | 2.6% | 88.1% |
+| 🟡 Kaggle (never seen) | **73.97%** | 0.749 | 30.3% | 78.3% |
+| 🟠 OpenPhish 2026 (brand-new phishing only) | – | – | – | **86.3%** |
 
 - **No overfitting:** every Version 2 model has a learning-curve gap below 0.01.
+- **Free hosting services:** the new `OnHostingService` feature (a page on `someone.webflow.io`, `someone.weebly.com`, …) is the most important feature. It stopped the model from calling every `.io` or `.dev` website phishing, and cut the false alarms on the PhreshPhish test set from 6.6% to 4.6%.
 - **Kaggle false alarms:** most of them are old legitimate URLs from 2020 that do not use HTTPS. Today almost every real website uses HTTPS.
 - **We tried 18 changes** to fit real-world URLs better (tree depth, more data, cut-off, removing features, adding home pages). None was clearly better, so the final model keeps its tuned settings.
-- **Known websites:** the model only reads the URL, so it does not know which websites are famous. After the model, the app checks a list of about 120 well-known websites (`src/known_sites.py`). A real Google, YouTube or GitHub link is shown as legitimate, and on websites where anyone can share content (Docs, Drive, Forms, Colab, Figma, social media), the app warns that the shared page can still be a scam.
+
+### The Whole App
+
+<img src="docs/images/pipeline.svg" alt="How DetectIt decides" width="100%"/>
+
+The model only reads the URL. It does not know which websites are famous, or who owns a website. So the app adds these steps after the model:
+
+| Step | What it does | Tested in |
+|---|---|---|
+| **1. Model** | XGBoost score from the 41 URL features | notebooks `02` – `12` |
+| **2. Known websites** | About 220 hand-picked websites (`src/known_sites.py`). A real Google, GitHub, Spring or Postman link gets at most 5, or at most 20 with a warning on websites where anyone can share content (Docs, Drive, Colab, Figma, Postman, …) | notebook `12` |
+| **3. Popular websites** | The top 10,000 websites of the [Tranco list](https://tranco-list.eu/), **without the 278 websites that had phishing in the training data** (GitBook, Weebly, link shorteners, …). A popular website gets at most 5 | notebook `13` |
+| **4. Look-alike websites** | A brand website inside the address (`paypal.com.secure-login.xyz`), a brand name with another ending (`roblox.com.ml`) or with one letter changed (`robiox.com`) gets at least 90 | notebook `14` |
+| **5. Live checks** | Needs the internet. Phishing blocklist ([OpenPhish](https://openphish.com/), raises to 99), website age from [RDAP](https://rdap.org/) (less than 30 days: at least 60; more than 3 years with a valid HTTPS certificate: at most 35, unless the model is very sure), HTTPS certificate and whether the website is online | app only (needs live websites) |
+
+Results of steps 1 – 4 together:
+
+| Test set | Model only | Whole app (without live checks) |
+|---|:---:|:---:|
+| PhreshPhish test set: false alarms / phishing caught | 4.59% / 86.82% | **4.30%** / 86.82% |
+| PhiUSIIL (never seen): false alarms / phishing caught | 2.56% / 88.10% | **2.52%** / 87.86% |
+| Kaggle (never seen): false alarms / phishing caught | 30.32% / 78.34% | **28.09%** / 77.16% |
+| OpenPhish July – December 2026: phishing caught | 87.51% | **90.74%** |
+
+> [!IMPORTANT]
+> The live checks follow the same ideas as website checkers like [ScamAdviser](https://www.scamadviser.com/articles/scamadviser-algorithm-explainer) (website age, certificate, blocklists, popularity). We could not test them on our datasets, because most phishing websites in the datasets are already offline. The numbers they use (30 days, 3 years, 35, 60) are rules we chose, not learned from data. To make a connection for the certificate check, the app only opens a secure connection to the website; it never downloads the page.
 
 ---
 
@@ -110,7 +145,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173** and paste a link. The result says **"Score from the DetectIt model"** when the API is used, or **"Demo score"** if the API is not running.
+Open **http://localhost:5173** and paste a link. The live checks need the internet; set `DETECTIT_LIVE_CHECKS=0` before starting the API to turn them off. The result says **"Score from the DetectIt model"** when the API is used, or **"Demo score"** if the API is not running.
 
 > [!TIP]
 > On Windows, if you see *"An Application Control policy has blocked this file"*, run the tools through Python: `python -m pip ...` and `python -m uvicorn ...` (as above), not `pip` or `uvicorn` directly.
@@ -122,9 +157,9 @@ Open **http://localhost:5173** and paste a link. The result says **"Score from t
 | Endpoint | Input | Output |
 |---|---|---|
 | `GET /health` | – | `{"status": "ok", "model": "XGBoost (Version 2)"}` |
-| `POST /predict` | `{"url": "..."}` | `{"url", "phishing_probability", "model_probability", "is_phishing", "known_site", "model"}` |
+| `POST /predict` | `{"url": "...", "live_checks": true}` | `{"url", "phishing_probability", "model_probability", "is_phishing", "known_site", "lookalike", "checks", "check_reasons", "model"}` |
 
-Before the model sees a URL, `src/predict.py` adds `https://` if it is missing, makes the scheme and website name lower-case, removes the query part (after `?` or `#`) and adds the missing `/` after the website name, the same as in training. Then it checks the known-websites list. `phishing_probability` is the final score, `model_probability` is the score from the model alone, and `known_site` says if the website is on the list.
+Before the model sees a URL, `src/predict.py` adds `https://` if it is missing, makes the scheme and website name lower-case, removes the query part (after `?` or `#`) and adds the missing `/` after the website name, the same as in training. Then it does steps 2 – 5 above. `phishing_probability` is the final score, `model_probability` is the score from the model alone, `known_site` says if the website is a known or popular website (with its Tranco `rank`), `lookalike` names the copied brand, `checks` holds the live check results and `check_reasons` says how they changed the score.
 
 </details>
 
@@ -138,8 +173,10 @@ The trained model is already in `models/`, so you only need this to repeat the e
    - `PhiUSIIL_Phishing_URL_Dataset.csv` from [UCI](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset)
    - `dataset_phishing.csv` from [Kaggle](https://www.kaggle.com/datasets/shashwatwork/web-page-phishing-detection-dataset)
    - `phreshphish_urls.csv` (the `url`, `label`, `date` and split columns of [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish))
+   - `tranco_top-1m.csv.zip`: the [Tranco list](https://tranco-list.eu/list/8PNVV/1000000) with ID 8PNVV
+   - `openphish_2026.csv`: every URL of the [OpenPhish community feed](https://github.com/openphish/public_feed) from 2026 (clone the repository and read each version of `feed.txt` with `git show`; see notebook `13`)
 2. **Version 1:** run `notebooks/01` → `03` (data), then `04` → `11` (one notebook per model), then `12` (comparison).
-3. **Version 2:** run `notebooks/version2/01` → `12` in order. Notebook `12` trains and saves the final model.
+3. **Version 2:** run `notebooks/version2/01` → `14` in order. Notebook `12` trains and saves the final model, `13` saves `models/popular_sites.txt` and `14` saves `models/lookalike_brands.json`.
 
 </details>
 
@@ -167,18 +204,19 @@ So we needed a **bigger and more varied dataset**.
   - Every PhiUSIIL legitimate URL was saved without the `/` after the website name, but no PhreshPhish legitimate URL was. We add the missing `/`.
   - Almost no PhreshPhish legitimate URL has a query part (`?v=...`), so a YouTube video link was called phishing. We remove the part after `?` or `#`.
   - `standardise_url()` in `src/features.py` does both, for training and in the app.
+- **A new feature:** 98% of `.io`, `.dev` and `.app` URLs in the training data are phishing, because they are pages on free hosting services. So the model learned "`.io` means phishing", and real websites like `app.rentcast.io` were called phishing. The new `OnHostingService` feature (`src/hosting.py`, using the [Public Suffix List](https://publicsuffix.org/)) gives the model the real reason.
 - **Tuning rule:** only settings with a learning-curve gap of 0.01 or less are allowed.
 
 | Model | PhreshPhish test | PhiUSIIL (never seen) | Kaggle (never seen) |
 |---|:---:|:---:|:---:|
-| **XGBoost** ⭐ | **90.27%** | **93.94%** | **74.29%** |
-| Random Forest | 88.62% | 92.76% | 71.18% |
-| Logistic Regression | 89.99% | 91.44% | 70.23% |
-| Decision Tree | 86.44% | 88.93% | 70.14% |
-| KNN | 88.39% | 91.15% | 69.87% |
-| SVM | 89.94% | 91.19% | 69.19% |
-| Isolation Forest | 79.74% | 85.80% | 64.46% |
-| Naive Bayes | 84.55% | 91.92% | 62.52% |
+| **XGBoost** ⭐ | **90.98%** | 93.48% | **73.97%** |
+| Random Forest | 89.12% | **93.49%** | 69.46% |
+| Logistic Regression | 90.20% | 92.56% | 70.50% |
+| SVM | 90.13% | 92.46% | 70.00% |
+| KNN | 87.49% | 90.90% | 69.37% |
+| Decision Tree | 87.85% | 93.28% | 66.62% |
+| Isolation Forest | 78.67% | 87.21% | 64.73% |
+| Naive Bayes | 84.43% | 92.89% | 63.10% |
 
 ### Datasets
 
@@ -187,6 +225,8 @@ So we needed a **bigger and more varied dataset**.
 | [PhiUSIIL Phishing URL Dataset](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset) (Prasad & Chandra, 2024) | Version 1 training and testing; Version 2 never-seen test | 235,795 URLs |
 | [Web Page Phishing Detection Dataset](https://www.kaggle.com/datasets/shashwatwork/web-page-phishing-detection-dataset) (Hannousse & Yahiouche, 2021) | Version 1 Experiments 2 and 3; Version 2 never-seen test | 11,430 URLs |
 | [PhreshPhish](https://huggingface.co/datasets/phreshphish/phreshphish) (Dalton et al., 2025) | Version 2 training and testing | 666,315 URLs |
+| [OpenPhish community feed](https://github.com/openphish/public_feed) | Test on brand-new phishing (January – December 2026) | 163,224 phishing URLs |
+| [Tranco list](https://tranco-list.eu/) 8PNVV (Le Pochat et al., 2019) | Popular websites and brand names | 1,000,000 websites |
 
 ### Algorithms
 
@@ -201,7 +241,7 @@ So we needed a **bigger and more varied dataset**.
 ```
 DetectIt-ml/
 ├── api/main.py                 FastAPI server for the final model (POST /predict)
-├── models/                     final model (detectit_xgboost.json) and model_info.json
+├── models/                     final model, model_info.json, popular_sites.txt, lookalike_brands.json
 ├── frontend/                   React + Vite web app (see frontend/README.md)
 ├── notebooks/
 │   ├── 01 – 03                 Version 1 data: EDA, preprocessing, Kaggle dataset
@@ -212,15 +252,20 @@ DetectIt-ml/
 │       ├── 02 – 09             Version 2 models
 │       ├── 10                  comparison and Version 1 vs Version 2
 │       ├── 11                  trying changes to fit real-world URLs better
-│       └── 12                  training and saving the final model
+│       ├── 12                  training and saving the final model
+│       ├── 13                  popular websites (Tranco) and brand-new 2026 phishing
+│       └── 14                  look-alike websites
 ├── results/                    graphs, confusion matrices, learning curves, metrics
 │   └── version2/               Version 2 results
 ├── src/
 │   ├── features.py             the 40 URL features and standardise_url()
+│   ├── hosting.py              the OnHostingService feature
 │   ├── data.py                 loading the data for each experiment
 │   ├── evaluation.py           metrics, tuning, learning curves, plots
-│   ├── known_sites.py          list of well-known websites
-│   └── predict.py              loading the final model and scoring a URL
+│   ├── known_sites.py          known websites and popular websites
+│   ├── lookalike.py            look-alike website check
+│   ├── site_checks.py          live checks: blocklist, website age, certificate
+│   └── predict.py              the whole app: model and all checks
 ├── docs/images/                README pictures
 └── requirements.txt
 ```
