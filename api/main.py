@@ -25,12 +25,40 @@ app.add_middleware(
 
 class UrlRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
+    live_checks: bool = True
 
 
 class KnownSite(BaseModel):
     domain: str
     name: str
     shared_content: bool
+    rank: int | None = None
+
+
+class Lookalike(BaseModel):
+    kind: str
+    brand: str
+
+
+class DomainAge(BaseModel):
+    registered: str
+    days: int
+
+
+class Certificate(BaseModel):
+    valid: bool
+    issuer: str | None = None
+    days_old: int | None = None
+    reason: str | None = None
+
+
+class SiteChecks(BaseModel):
+    domain: str | None
+    on_hosting_service: bool
+    in_blocklist: bool | None
+    domain_age: DomainAge | None
+    resolves: bool | None
+    certificate: Certificate | None
 
 
 class Prediction(BaseModel):
@@ -39,6 +67,9 @@ class Prediction(BaseModel):
     model_probability: float
     is_phishing: bool
     known_site: KnownSite | None
+    lookalike: Lookalike | None
+    checks: SiteChecks | None
+    check_reasons: list[str]
     model: str
 
 
@@ -52,5 +83,5 @@ def predict(request: UrlRequest):
     url = request.url.strip()
     if not url:
         raise HTTPException(status_code=422, detail="The URL is empty")
-    result = detector.predict(url)
+    result = detector.predict(url, live_checks=request.live_checks)
     return {**result, "model": f"{detector.info['model']} ({detector.info['version']})"}
