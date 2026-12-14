@@ -5,6 +5,7 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from src.features import build_all_url_features, build_clean_url_features, standardise_url
+from src.hosting import on_hosting_service
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 PROCESSED_DIR = PROJECT_DIR / "data" / "processed"
@@ -64,7 +65,10 @@ def load_version2_urls(file_name):
 
 def build_version2_features(urls, clean_urls=False):
     build_features = build_clean_url_features if clean_urls else build_all_url_features
-    return build_features(urls.map(standardise_url))
+    urls = urls.map(standardise_url)
+    features = build_features(urls)
+    features["OnHostingService"] = urls.map(on_hosting_service).to_numpy()
+    return features
 
 
 def load_version2_data(clean_urls=False):
