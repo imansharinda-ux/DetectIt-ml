@@ -1,4 +1,7 @@
 import re
+from pathlib import Path
+
+from src.hosting import WITH_PRIVATE_SUFFIXES
 
 KNOWN_SITES = {
     "google.com": "Google",
@@ -128,6 +131,99 @@ KNOWN_SITES = {
     "mrt.ac.lk": "University of Moratuwa",
     "pdn.ac.lk": "University of Peradeniya",
     "ugc.ac.lk": "University Grants Commission",
+    "spring.io": "Spring",
+    "gradle.org": "Gradle",
+    "apache.org": "Apache",
+    "maven.org": "Maven Central",
+    "docker.com": "Docker",
+    "kubernetes.io": "Kubernetes",
+    "oracle.com": "Oracle",
+    "java.com": "Java",
+    "jetbrains.com": "JetBrains",
+    "eclipse.org": "Eclipse",
+    "visualstudio.com": "Visual Studio",
+    "code.visualstudio.com": "VS Code",
+    "nodejs.org": "Node.js",
+    "react.dev": "React",
+    "reactjs.org": "React",
+    "vuejs.org": "Vue.js",
+    "angular.dev": "Angular",
+    "angular.io": "Angular",
+    "nextjs.org": "Next.js",
+    "vitejs.dev": "Vite",
+    "vite.dev": "Vite",
+    "tailwindcss.com": "Tailwind CSS",
+    "getbootstrap.com": "Bootstrap",
+    "mozilla.org": "Mozilla",
+    "typescriptlang.org": "TypeScript",
+    "pytorch.org": "PyTorch",
+    "tensorflow.org": "TensorFlow",
+    "scikit-learn.org": "scikit-learn",
+    "numpy.org": "NumPy",
+    "pydata.org": "PyData",
+    "matplotlib.org": "Matplotlib",
+    "xgboost.ai": "XGBoost",
+    "tiangolo.com": "FastAPI",
+    "djangoproject.com": "Django",
+    "flask.palletsprojects.com": "Flask",
+    "palletsprojects.com": "Pallets",
+    "flutter.dev": "Flutter",
+    "dart.dev": "Dart",
+    "android.com": "Android",
+    "kotlinlang.org": "Kotlin",
+    "rust-lang.org": "Rust",
+    "go.dev": "Go",
+    "golang.org": "Go",
+    "php.net": "PHP",
+    "laravel.com": "Laravel",
+    "mongodb.com": "MongoDB",
+    "mysql.com": "MySQL",
+    "postgresql.org": "PostgreSQL",
+    "sqlite.org": "SQLite",
+    "redis.io": "Redis",
+    "vercel.com": "Vercel",
+    "netlify.com": "Netlify",
+    "heroku.com": "Heroku",
+    "render.com": "Render",
+    "supabase.com": "Supabase",
+    "firebase.google.com": "Firebase",
+    "digitalocean.com": "DigitalOcean",
+    "azure.com": "Azure",
+    "expo.dev": "Expo",
+    "leetcode.com": "LeetCode",
+    "hackerrank.com": "HackerRank",
+    "codeforces.com": "Codeforces",
+    "freecodecamp.org": "freeCodeCamp",
+    "sourceforge.net": "SourceForge",
+    "readthedocs.io": "Read the Docs",
+    "readthedocs.org": "Read the Docs",
+    "docker.io": "Docker",
+    "githubusercontent.com": "GitHub",
+    "git-scm.com": "Git",
+    "ubuntu.com": "Ubuntu",
+    "debian.org": "Debian",
+    "archlinux.org": "Arch Linux",
+    "linux.org": "Linux",
+    "mathworks.com": "MathWorks",
+    "arduino.cc": "Arduino",
+    "raspberrypi.com": "Raspberry Pi",
+    "espressif.com": "Espressif",
+    "st.com": "STMicroelectronics",
+    "ti.com": "Texas Instruments",
+    "intel.com": "Intel",
+    "amd.com": "AMD",
+    "nvidia.com": "NVIDIA",
+    "autodesk.com": "Autodesk",
+    "tinkercad.com": "Tinkercad",
+    "wolframalpha.com": "Wolfram Alpha",
+    "desmos.com": "Desmos",
+    "zoho.com": "Zoho",
+    "mailchimp.com": "Mailchimp",
+    "hubspot.com": "HubSpot",
+    "salesforce.com": "Salesforce",
+    "shopify.com": "Shopify",
+    "wordpress.org": "WordPress",
+    "rentcast.io": "RentCast",
 }
 
 SHARED_CONTENT = [
@@ -175,7 +271,19 @@ SHARED_CONTENT = [
     "t.me",
     "telegram.org",
     "discord.com",
+    "readthedocs.io",
+    "githubusercontent.com",
+    "sourceforge.net",
+    "shopify.com",
+    "wordpress.org",
+    "hubspot.com",
+    "mailchimp.com",
+    "zoho.com",
+    "salesforce.com",
+    "expo.dev",
 ]
+
+POPULAR_SITES_PATH = Path(__file__).resolve().parents[1] / "models" / "popular_sites.txt"
 
 HOST_PATTERN = re.compile(r"^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/?#]*@)?([^:/?#]+)", re.IGNORECASE)
 
@@ -189,13 +297,31 @@ def matches(host, domain):
     return host == domain or host.endswith("." + domain)
 
 
-def find_known_site(url):
+def load_popular_sites(path=POPULAR_SITES_PATH):
+    if not path.exists():
+        return {}
+    sites = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line:
+            site, rank = line.rsplit(",", 1)
+            sites[site] = int(rank)
+    return sites
+
+
+POPULAR_SITES = load_popular_sites()
+
+
+def find_known_site(url, include_popular=True):
     host = get_host(url)
     domain = max((d for d in KNOWN_SITES if matches(host, d)), key=len, default=None)
-    if domain is None:
-        return None
-    return {
-        "domain": domain,
-        "name": KNOWN_SITES[domain],
-        "shared_content": any(matches(host, d) for d in SHARED_CONTENT),
-    }
+    if domain is not None:
+        return {
+            "domain": domain,
+            "name": KNOWN_SITES[domain],
+            "shared_content": any(matches(host, d) for d in SHARED_CONTENT),
+            "rank": None,
+        }
+    site = WITH_PRIVATE_SUFFIXES(host).top_domain_under_public_suffix
+    if include_popular and site in POPULAR_SITES:
+        return {"domain": site, "name": site, "shared_content": False, "rank": POPULAR_SITES[site]}
+    return None
