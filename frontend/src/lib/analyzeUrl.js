@@ -129,7 +129,7 @@ function clamp(v) {
   return Math.max(0, Math.min(100, Math.round(v)))
 }
 
-export function buildReport(raw, probability, knownSite = null, checkReasons = [], lookalike = null) {
+export function buildReport(raw, probability, knownSite = null, checkReasons = [], lookalike = null, sharedHosting = null) {
   const parsed = parseUrl(raw)
   if (!parsed) return null
   const f = parsed.features
@@ -169,6 +169,14 @@ export function buildReport(raw, probability, knownSite = null, checkReasons = [
     ]
   }
 
+  if (sharedHosting) {
+    why = [
+      { text: `Page on ${sharedHosting.service}, where anyone can make a free page`, good: false },
+      { text: 'The address alone cannot show if the page is real or fake', good: false },
+      ...good.slice(0, 1).map((text) => ({ text, good: true })),
+    ]
+  }
+
   const reasonNames = flags.slice(0, 3).map((k) => SHORT_REASONS[k](f).toLowerCase())
   const knownSummary = knownSite
     ? knownSite.shared_content
@@ -177,7 +185,9 @@ export function buildReport(raw, probability, knownSite = null, checkReasons = [
         ? `This link goes to ${knownSite.domain}, one of the most visited websites in the world.`
         : `This link goes to the real ${knownSite.name} website (${knownSite.domain}), a well-known site.`
     : null
-  const summary = blocklisted
+  const summary = sharedHosting && !blocklisted && !lookalike
+    ? `This page is on ${sharedHosting.service}, a service where anyone can make a free page. Real people and scammers both use it, so a link alone cannot tell which one this is. Check the page yourself before you trust it.`
+    : blocklisted
     ? 'This exact link or website is on the OpenPhish list of phishing pages that were reported in the last few hours. Do not open it.'
     : lookalike
       ? `This website copies the name of ${lookalike.brand}, but it is not the real ${lookalike.brand} website. This is a common phishing trick.`
@@ -219,7 +229,13 @@ export function buildReport(raw, probability, knownSite = null, checkReasons = [
     'Never type your password, OTP or card number into a form or page that was shared with you.',
     'If the page asks you to log in again or to pay, close it and open the website yourself.',
   ]
-  const todo = knownSite?.shared_content ? sharedTodo : phishing
+  const hostingTodo = [
+    'Check who made the page. Is it a person or a shop you know and expect?',
+    'Never type your password, OTP or card number on a page like this.',
+    'If someone sent this link to you, ask them on another app if they really sent it.',
+  ]
+  const unverified = !!sharedHosting && !blocklisted && !lookalike
+  const todo = unverified ? hostingTodo : knownSite?.shared_content ? sharedTodo : phishing
     ? [
         'Do not open this link, and do not type any password, OTP or card number on it.',
         'If you already entered details, change that password now and call your bank.',
@@ -237,7 +253,8 @@ export function buildReport(raw, probability, knownSite = null, checkReasons = [
     score,
     level,
     color,
-    verdict: phishing ? 'Phishing' : 'Legitimate',
+    verdict: unverified ? 'Unverified' : phishing ? 'Phishing' : 'Legitimate',
+    sharedHosting,
     summary,
     whyTitle: score >= 70 ? 'Why this link is dangerous' : score >= 30 ? 'Why this link looks suspicious' : 'Why this link looks safe',
     why,

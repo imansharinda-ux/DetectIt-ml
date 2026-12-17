@@ -1,3 +1,4 @@
+import re
 import json
 from pathlib import Path
 
@@ -84,6 +85,18 @@ class LookalikeChecker:
         if label in self.near:
             return {"kind": "typo", "brand": self.near[label]}
         return None
+
+
+def check_hosting_subdomain(self, url):
+        parts = ICANN_ONLY(get_host(url))
+        domains = {label_of(domain): domain for domain in self.brand_domains}
+        for token in re.split(r"[.-]", parts.subdomain):
+            if len(token) >= 5 and token in self.brand_labels and token in domains:
+                return {"kind": "brand_in_host", "brand": domains[token]}
+        return None
+
+
+LookalikeChecker.check_hosting_subdomain = check_hosting_subdomain
 
 
 def load_checker(path=LOOKALIKE_PATH):

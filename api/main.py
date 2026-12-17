@@ -40,6 +40,10 @@ class Lookalike(BaseModel):
     brand: str
 
 
+class SharedHosting(BaseModel):
+    service: str | None
+
+
 class DomainAge(BaseModel):
     registered: str
     days: int
@@ -68,6 +72,7 @@ class Prediction(BaseModel):
     is_phishing: bool
     known_site: KnownSite | None
     lookalike: Lookalike | None
+    shared_hosting: SharedHosting | None
     checks: SiteChecks | None
     check_reasons: list[str]
     model: str

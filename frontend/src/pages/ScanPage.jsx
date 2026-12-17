@@ -11,6 +11,7 @@ import WhyCard from '../components/scan/WhyCard'
 import KnownSiteNote from '../components/scan/KnownSiteNote'
 import SiteChecks from '../components/scan/SiteChecks'
 import LookalikeNote from '../components/scan/LookalikeNote'
+import SharedHostingNote from '../components/scan/SharedHostingNote'
 import { checkUrl, isValidUrl } from '../lib/api'
 import { useRevealed } from '../lib/hooks'
 
@@ -73,6 +74,7 @@ function Result({ report, onReset }) {
       </div>
       {report.knownSite && <KnownSiteNote site={report.knownSite} />}
       {report.lookalike && <LookalikeNote lookalike={report.lookalike} />}
+      {report.sharedHosting && !report.lookalike && !report.checkReasons?.includes('blocklist') && <SharedHostingNote hosting={report.sharedHosting} />}
       <SiteChecks report={report} />
       <WhyCard report={report} />
       <div className="grid-2 grid-2--wide">

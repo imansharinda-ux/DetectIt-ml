@@ -19,6 +19,7 @@ async function fetchProbability(url) {
     knownSite: data.known_site ?? null,
     checks: data.checks ?? null,
     lookalike: data.lookalike ?? null,
+    sharedHosting: data.shared_hosting ?? null,
     checkReasons: data.check_reasons ?? [],
     modelProbability: Number(data.model_probability),
   }
@@ -33,17 +34,17 @@ export async function checkUrl(url) {
   if (!parsed) throw new Error('Not a valid link')
   let probability = localProbability(parsed)
   let knownSite = null
-  let extra = { checks: null, lookalike: null, checkReasons: [], modelProbability: null }
+  let extra = { checks: null, lookalike: null, sharedHosting: null, checkReasons: [], modelProbability: null }
   let source = 'demo'
   if (API_URL) {
     try {
       const result = await fetchProbability(url)
       ;({ probability, knownSite } = result)
-      extra = { checks: result.checks, lookalike: result.lookalike, checkReasons: result.checkReasons, modelProbability: result.modelProbability }
+      extra = { checks: result.checks, lookalike: result.lookalike, sharedHosting: result.sharedHosting, checkReasons: result.checkReasons, modelProbability: result.modelProbability }
       source = 'api'
     } catch (error) {
       console.warn('DetectIt API not reachable, using demo scoring instead.', error)
     }
   }
-  return { ...buildReport(url, probability, knownSite, extra.checkReasons, extra.lookalike), ...extra, source }
+  return { ...buildReport(url, probability, knownSite, extra.checkReasons, extra.lookalike, extra.sharedHosting), ...extra, source }
 }
