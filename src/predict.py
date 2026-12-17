@@ -2,6 +2,7 @@ import json
 import re
 from pathlib import Path
 
+import joblib
 import pandas as pd
 from xgboost import XGBClassifier
 
@@ -33,15 +34,22 @@ class PhishingDetector:
         self.info = json.loads(Path(info_path).read_text(encoding="utf-8"))
         self.features = self.info["features"]
         self.cutoff = self.info["cutoff"]
-        self.model = XGBClassifier()
-        self.model.load_model(model_path)
+        self.uses_url_words = self.info.get("uses_url_words", False)
+        if self.uses_url_words:
+            self.model = joblib.load(Path(info_path).parent / self.info["model_file"])
+        else:
+            self.model = XGBClassifier()
+            self.model.load_model(model_path)
         self.lookalike_checker = load_checker()
 
     def make_features(self, urls):
         urls = pd.Series(urls, dtype=str).map(prepare_url)
         features = build_all_url_features(urls)
         features["OnHostingService"] = urls.map(on_hosting_service).to_numpy()
-        return features[self.features]
+        features = features[self.features]
+        if self.uses_url_words:
+            features["url"] = urls.to_numpy()
+        return features
 
     def predict_proba(self, urls):
         return self.model.predict_proba(self.make_features(urls))[:, 1]
