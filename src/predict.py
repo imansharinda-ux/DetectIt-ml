@@ -6,10 +6,10 @@ import pandas as pd
 from xgboost import XGBClassifier
 
 from src.features import build_all_url_features, standardise_url
-from src.hosting import on_hosting_service
+from src.hosting import get_host, on_hosting_service
 from src.known_sites import find_known_site
 from src.lookalike import LOOKALIKE_SCORE, load_checker
-from src.site_checks import adjust_score, live_checks_enabled, run_checks
+from src.site_checks import adjust_score, live_checks_enabled, registered_domain, run_checks
 
 MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
 MODEL_PATH = MODEL_DIR / "detectit_xgboost.json"
@@ -17,6 +17,7 @@ INFO_PATH = MODEL_DIR / "model_info.json"
 
 KNOWN_SITE_LIMIT = 0.05
 SHARED_CONTENT_LIMIT = 0.2
+SHARED_HOSTING_LIMIT = 0.45
 
 URL_PARTS = re.compile(r"^([a-z][a-z0-9+.-]*://)?([^/?#]*)(.*)$", re.IGNORECASE | re.DOTALL)
 
@@ -64,6 +65,17 @@ class PhishingDetector:
             checks = run_checks(prepared, full=known_site is None)
             if checks["in_blocklist"] or (known_site is None and lookalike is None):
                 probability, reasons = adjust_score(probability, checks)
+        shared_hosting = None
+        blocklisted = bool(checks and checks["in_blocklist"])
+        hosted = known_site is None and on_hosting_service(prepared)
+        if hosted and lookalike is None and self.lookalike_checker is not None:
+            lookalike = self.lookalike_checker.check_hosting_subdomain(prepared)
+            if lookalike:
+                probability = max(probability, LOOKALIKE_SCORE)
+        if hosted and lookalike is None and not blocklisted:
+            service = registered_domain(get_host(prepared))[0]
+            shared_hosting = {"service": service}
+            probability = min(probability, SHARED_HOSTING_LIMIT)
         return {
             "url": url,
             "phishing_probability": probability,
@@ -71,6 +83,7 @@ class PhishingDetector:
             "is_phishing": probability >= self.cutoff,
             "known_site": known_site,
             "lookalike": lookalike,
+            "shared_hosting": shared_hosting,
             "checks": checks,
             "check_reasons": reasons,
         }
