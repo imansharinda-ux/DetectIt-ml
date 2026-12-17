@@ -1,7 +1,7 @@
 import { buildReport, localProbability, parseUrl } from './analyzeUrl'
 
 const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000').replace(/\/$/, '')
-const TIMEOUT_MS = 5000
+const TIMEOUT_MS = 15000
 
 async function fetchProbability(url) {
   const response = await fetch(`${API_URL}/predict`, {
@@ -14,7 +14,14 @@ async function fetchProbability(url) {
   const data = await response.json()
   const probability = Number(data.phishing_probability)
   if (!Number.isFinite(probability)) throw new Error('API response has no phishing_probability')
-  return { probability, knownSite: data.known_site ?? null }
+  return {
+    probability,
+    knownSite: data.known_site ?? null,
+    checks: data.checks ?? null,
+    lookalike: data.lookalike ?? null,
+    checkReasons: data.check_reasons ?? [],
+    modelProbability: Number(data.model_probability),
+  }
 }
 
 export function isValidUrl(url) {
@@ -26,14 +33,17 @@ export async function checkUrl(url) {
   if (!parsed) throw new Error('Not a valid link')
   let probability = localProbability(parsed)
   let knownSite = null
+  let extra = { checks: null, lookalike: null, checkReasons: [], modelProbability: null }
   let source = 'demo'
   if (API_URL) {
     try {
-      ;({ probability, knownSite } = await fetchProbability(url))
+      const result = await fetchProbability(url)
+      ;({ probability, knownSite } = result)
+      extra = { checks: result.checks, lookalike: result.lookalike, checkReasons: result.checkReasons, modelProbability: result.modelProbability }
       source = 'api'
     } catch (error) {
       console.warn('DetectIt API not reachable, using demo scoring instead.', error)
     }
   }
-  return { ...buildReport(url, probability, knownSite), source }
+  return { ...buildReport(url, probability, knownSite, extra.checkReasons, extra.lookalike), ...extra, source }
 }

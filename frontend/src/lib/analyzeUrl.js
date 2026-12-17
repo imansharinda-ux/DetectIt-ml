@@ -129,7 +129,7 @@ function clamp(v) {
   return Math.max(0, Math.min(100, Math.round(v)))
 }
 
-export function buildReport(raw, probability, knownSite = null) {
+export function buildReport(raw, probability, knownSite = null, checkReasons = [], lookalike = null) {
   const parsed = parseUrl(raw)
   if (!parsed) return null
   const f = parsed.features
@@ -149,9 +149,19 @@ export function buildReport(raw, probability, knownSite = null) {
     if (!risky || why.length >= 3) break
     why.push({ text, good: true })
   }
-  if (knownSite) {
+  const blocklisted = checkReasons.includes('blocklist')
+  if (blocklisted) {
+    why = [{ text: 'Reported as phishing on the OpenPhish list', good: false }, ...why.filter((item) => !item.good)].slice(0, 3)
+  } else if (lookalike) {
+    why = [{ text: `Copies the name of ${lookalike.brand}`, good: false }, ...why.filter((item) => !item.good)].slice(0, 3)
+  } else if (checkReasons.includes('old_domain_with_valid_certificate')) {
+    why = [{ text: 'Website has been registered for many years', good: true }, ...why].slice(0, 3)
+  } else if (checkReasons.includes('very_new_domain')) {
+    why = [{ text: 'Website was registered less than a month ago', good: false }, ...why].slice(0, 3)
+  }
+  if (knownSite && !blocklisted) {
     why = [
-      { text: `Real ${knownSite.name} website (${knownSite.domain})`, good: true },
+      { text: knownSite.rank ? `Popular website (${knownSite.domain})` : `Real ${knownSite.name} website (${knownSite.domain})`, good: true },
       ...(knownSite.shared_content
         ? [{ text: `Anyone can share files or pages on ${knownSite.name}`, good: false }]
         : []),
@@ -163,9 +173,15 @@ export function buildReport(raw, probability, knownSite = null) {
   const knownSummary = knownSite
     ? knownSite.shared_content
       ? `This link goes to the real ${knownSite.name} website. But people can share their own files and pages on ${knownSite.name}, so what you open could still be a scam.`
-      : `This link goes to the real ${knownSite.name} website (${knownSite.domain}), a well-known site.`
+      : knownSite.rank
+        ? `This link goes to ${knownSite.domain}, one of the most visited websites in the world.`
+        : `This link goes to the real ${knownSite.name} website (${knownSite.domain}), a well-known site.`
     : null
-  const summary = knownSummary ?? (phishing
+  const summary = blocklisted
+    ? 'This exact link or website is on the OpenPhish list of phishing pages that were reported in the last few hours. Do not open it.'
+    : lookalike
+      ? `This website copies the name of ${lookalike.brand}, but it is not the real ${lookalike.brand} website. This is a common phishing trick.`
+      : knownSummary ?? (phishing
     ? `This link looks like a phishing site. We found that it ${reasonNames.join(', ')}.`
     : flags.length
       ? 'This link looks real. A few small warning signs were found, but not enough to call it phishing.'
@@ -181,7 +197,7 @@ export function buildReport(raw, probability, knownSite = null) {
   }))
 
   const categories = [
-    ['Fake brand', clamp((f.brand ? 85 : 0) + (f.punycode ? 15 : 0))],
+    ['Fake brand', clamp((f.brand || lookalike ? 85 : 0) + (f.punycode ? 15 : 0))],
     ['Urgent words', clamp(f.suspiciousWords * 34)],
     ['Odd domain', clamp((f.suspiciousTld ? 45 : 0) + (f.isIp ? 55 : 0) + (f.hostHasHyphen ? 20 : 0) + f.digitsInHost * 6)],
     ['Hidden path', clamp((f.length > 75 ? 35 : f.length / 3) + f.subdomains * 18 + (f.hasAt ? 40 : 0) + (f.shortener ? 40 : 0))],

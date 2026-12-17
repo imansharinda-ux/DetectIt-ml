@@ -6,7 +6,10 @@ import pandas as pd
 from xgboost import XGBClassifier
 
 from src.features import build_all_url_features, standardise_url
+from src.hosting import on_hosting_service
 from src.known_sites import find_known_site
+from src.lookalike import LOOKALIKE_SCORE, load_checker
+from src.site_checks import adjust_score, live_checks_enabled, run_checks
 
 MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
 MODEL_PATH = MODEL_DIR / "detectit_xgboost.json"
@@ -31,25 +34,43 @@ class PhishingDetector:
         self.cutoff = self.info["cutoff"]
         self.model = XGBClassifier()
         self.model.load_model(model_path)
+        self.lookalike_checker = load_checker()
 
     def make_features(self, urls):
         urls = pd.Series(urls, dtype=str).map(prepare_url)
-        return build_all_url_features(urls)[self.features]
+        features = build_all_url_features(urls)
+        features["OnHostingService"] = urls.map(on_hosting_service).to_numpy()
+        return features[self.features]
 
     def predict_proba(self, urls):
         return self.model.predict_proba(self.make_features(urls))[:, 1]
 
-    def predict(self, url):
+    def predict(self, url, live_checks=False):
         model_probability = float(self.predict_proba([url])[0])
-        known_site = find_known_site(prepare_url(url))
+        prepared = prepare_url(url)
+        known_site = find_known_site(prepared)
         probability = model_probability
         if known_site:
             limit = SHARED_CONTENT_LIMIT if known_site["shared_content"] else KNOWN_SITE_LIMIT
             probability = min(model_probability, limit)
+        lookalike = None
+        if known_site is None and self.lookalike_checker is not None:
+            lookalike = self.lookalike_checker.check(prepared)
+            if lookalike:
+                probability = max(probability, LOOKALIKE_SCORE)
+        checks = None
+        reasons = []
+        if live_checks and live_checks_enabled():
+            checks = run_checks(prepared, full=known_site is None)
+            if checks["in_blocklist"] or (known_site is None and lookalike is None):
+                probability, reasons = adjust_score(probability, checks)
         return {
             "url": url,
             "phishing_probability": probability,
             "model_probability": model_probability,
             "is_phishing": probability >= self.cutoff,
             "known_site": known_site,
+            "lookalike": lookalike,
+            "checks": checks,
+            "check_reasons": reasons,
         }

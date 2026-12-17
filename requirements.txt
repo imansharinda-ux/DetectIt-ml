@@ -8,3 +8,4 @@ jupyter==1.1.1
 ipykernel==7.4.0
 fastapi==0.167.0
 uvicorn==0.56.0
+tldextract==5.4.0

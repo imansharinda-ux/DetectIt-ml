@@ -9,6 +9,8 @@ import TodoCard from '../components/scan/TodoCard'
 import UrlAnatomy from '../components/scan/UrlAnatomy'
 import WhyCard from '../components/scan/WhyCard'
 import KnownSiteNote from '../components/scan/KnownSiteNote'
+import SiteChecks from '../components/scan/SiteChecks'
+import LookalikeNote from '../components/scan/LookalikeNote'
 import { checkUrl, isValidUrl } from '../lib/api'
 import { useRevealed } from '../lib/hooks'
 
@@ -70,6 +72,8 @@ function Result({ report, onReset }) {
         <RiskRadar report={report} revealed={revealed} />
       </div>
       {report.knownSite && <KnownSiteNote site={report.knownSite} />}
+      {report.lookalike && <LookalikeNote lookalike={report.lookalike} />}
+      <SiteChecks report={report} />
       <WhyCard report={report} />
       <div className="grid-2 grid-2--wide">
         <ImpactChart report={report} revealed={revealed} />
