@@ -73,19 +73,19 @@ DetectIt checks a web link and tells you if it is a **phishing** site or a **leg
 
 <img src="docs/images/results.svg" alt="Final model results" width="100%"/>
 
-The final model is **XGBoost** (`max_depth=4`, `learning_rate=0.05`, `n_estimators=400`), trained on **60,000 PhreshPhish URLs** with **41 URL features**. It was tested on three test sets, and two of them come from datasets it **never saw** during training. We also tested it on **163,224 brand-new phishing URLs from 2026** (OpenPhish), found a whole year after the training data ends.
+The final model is **XGBoost** (`max_depth=7`, `learning_rate=0.1`, `n_estimators=500`), trained on **361,185 PhreshPhish URLs** with **41 URL features** and **1,500 URL words** (TF-IDF). It was tested on three test sets, and two of them come from datasets it **never saw** during training. We also tested it on **163,224 brand-new phishing URLs from 2026** (OpenPhish), found a whole year after the training data ends.
 
 | Test set | Accuracy | F1 | False alarms | Phishing caught |
 |---|:---:|:---:|:---:|:---:|
-| 🔵 PhreshPhish test set (newer URLs) | **90.98%** | 0.909 | 4.6% | 86.8% |
-| 🔵 PhiUSIIL (never seen) | **93.48%** | 0.920 | 2.6% | 88.1% |
-| 🟡 Kaggle (never seen) | **73.97%** | 0.749 | 30.3% | 78.3% |
-| 🟠 OpenPhish 2026 (brand-new phishing only) | – | – | – | **86.3%** |
+| 🔵 PhreshPhish test set (newer URLs) | **93.05%** | 0.930 | 3.9% | 90.2% |
+| 🔵 PhiUSIIL (never seen) | **94.14%** | 0.928 | 2.4% | 89.5% |
+| 🟡 Kaggle (never seen) | **77.49%** | 0.782 | 26.4% | 81.4% |
+| 🟠 OpenPhish 2026 (brand-new phishing only) | – | – | – | **90.9%** |
 
-- **No overfitting:** every Version 2 model has a learning-curve gap below 0.01.
+- **Fixing the underfitting** (notebook `version2/15`): the first Version 2 model (depth 4, 60,000 URLs) had a small gap (0.007) but validation F1 0.942, below 0.95, so it was **underfitting** by our rule. **PCA did not help** (it kept 24 of 41 features and the scores went down). Adding the **words of the URL** as features, using **all 361,185 training URLs** and depth 7 gave a **good fit**: training F1 0.968, validation F1 0.962, gap 0.006. It was chosen on the check sets, and the test sets were used only once.
 - **Free hosting services:** the new `OnHostingService` feature (a page on `someone.webflow.io`, `someone.weebly.com`, …) is the most important feature. It stopped the model from calling every `.io` or `.dev` website phishing, and cut the false alarms on the PhreshPhish test set from 6.6% to 4.6%.
 - **Kaggle false alarms:** most of them are old legitimate URLs from 2020 that do not use HTTPS. Today almost every real website uses HTTPS.
-- **We tried 18 changes** to fit real-world URLs better (tree depth, more data, cut-off, removing features, adding home pages). None was clearly better, so the final model keeps its tuned settings.
+- **Kaggle is still the hardest set,** because it is old data from 2020.
 
 ### The Whole App
 
@@ -95,7 +95,7 @@ The model only reads the URL. It does not know which websites are famous, or who
 
 | Step | What it does | Tested in |
 |---|---|---|
-| **1. Model** | XGBoost score from the 41 URL features | notebooks `02` – `12` |
+| **1. Model** | XGBoost score from the 41 URL features and the URL words | notebooks `02` – `12`, `15` |
 | **2. Known websites** | About 220 hand-picked websites (`src/known_sites.py`). A real Google, GitHub, Spring or Postman link gets at most 5, or at most 20 with a warning on websites where anyone can share content (Docs, Drive, Colab, Figma, Postman, …) | notebook `12` |
 | **3. Popular websites** | The top 10,000 websites of the [Tranco list](https://tranco-list.eu/), **without the 278 websites that had phishing in the training data** (GitBook, Weebly, link shorteners, …). A popular website gets at most 5 | notebook `13` |
 | **4. Look-alike websites** | A brand website inside the address (`paypal.com.secure-login.xyz`), a brand name with another ending (`roblox.com.ml`) or with one letter changed (`robiox.com`) gets at least 90 | notebook `14` |
@@ -103,12 +103,14 @@ The model only reads the URL. It does not know which websites are famous, or who
 
 Results of steps 1 – 4 together:
 
-| Test set | Model only | Whole app (without live checks) |
+| Test set | Model only: false alarms / phishing caught | Whole app: false alarms / phishing called phishing + shown as Unverified |
 |---|:---:|:---:|
-| PhreshPhish test set: false alarms / phishing caught | 4.59% / 86.82% | **4.30%** / 86.82% |
-| PhiUSIIL (never seen): false alarms / phishing caught | 2.56% / 88.10% | **2.52%** / 87.86% |
-| Kaggle (never seen): false alarms / phishing caught | 30.32% / 78.34% | **28.09%** / 77.16% |
-| OpenPhish July – December 2026: phishing caught | 87.51% | **90.74%** |
+| PhreshPhish test set | 3.88% / 90.17% | **3.37%** / 70.38% + 19.77% |
+| PhiUSIIL (never seen) | 2.43% / 89.49% | 2.44% / 58.73% + 30.50% |
+| Kaggle (never seen) | 26.39% / 81.44% | **21.29%** / 63.97% + 15.56% |
+| OpenPhish July – December 2026 | – / 91.53% | – / 38.16% + 54.66% |
+
+A page on a free hosting service (`someone.weebly.com`, …) is shown as **Unverified** (score at most 45), not as phishing, unless it copies a brand or is in the blocklist. Most new phishing is on these services, so many phishing pages are shown as Unverified, and the user is told to be careful. Almost no legitimate URL is shown as Unverified (0.07% – 0.32%, Kaggle 4.4%).
 
 > [!IMPORTANT]
 > The live checks follow the same ideas as website checkers like [ScamAdviser](https://www.scamadviser.com/articles/scamadviser-algorithm-explainer) (website age, certificate, blocklists, popularity). We could not test them on our datasets, because most phishing websites in the datasets are already offline. The numbers they use (30 days, 3 years, 35, 60) are rules we chose, not learned from data. To make a connection for the certificate check, the app only opens a secure connection to the website; it never downloads the page.
@@ -254,7 +256,8 @@ DetectIt-ml/
 │       ├── 11                  trying changes to fit real-world URLs better
 │       ├── 12                  training and saving the final model
 │       ├── 13                  popular websites (Tranco) and brand-new 2026 phishing
-│       └── 14                  look-alike websites
+│       ├── 14                  look-alike websites
+│       └── 15                  fixing the underfitting (URL words, more data; PCA tried)
 ├── results/                    graphs, confusion matrices, learning curves, metrics
 │   └── version2/               Version 2 results
 ├── src/
